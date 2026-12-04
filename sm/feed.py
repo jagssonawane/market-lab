@@ -110,7 +110,7 @@ def spark(symbols):
         s = pd.Series(r["indicators"]["quote"][0]["close"], index=pd.to_datetime(r["timestamp"], unit="s", utc=True)).dropna()
         m = r["meta"]
         out[res["symbol"]] = {"closes": s, "ltp": m.get("regularMarketPrice"), "prev": m.get("chartPreviousClose"),
-                              "time": m.get("regularMarketTime")}
+                              "time": m.get("regularMarketTime"), "high": m.get("regularMarketDayHigh"), "low": m.get("regularMarketDayLow")}
     return out
 
 
@@ -211,7 +211,9 @@ def cycle(stocks_too, structure):
                 row["bars"] = [[round(float(x), 2) for x in r] for r in b[["open", "high", "low", "close"]].values]
             if dly:
                 row["pdh"], row["pdl"] = round(dly["pdh"], 2), round(dly["pdl"], 2)
-                row["liq"] = [k for k, hit in (("PDH", (nse.get("high") or 0) > dly["pdh"]), ("PDL", 0 < (nse.get("low") or 1e12) < dly["pdl"])) if hit]
+                hi = nse.get("high") or (g or {}).get("high") or 0          # NSE's day high/low; Yahoo's when NSE is blocked
+                lo = nse.get("low") or (g or {}).get("low") or 1e12
+                row["liq"] = [k for k, hit in (("PDH", hi > dly["pdh"]), ("PDL", 0 < lo < dly["pdl"])) if hit]
             old = STATE["stocks"].get(s, {})
             if structure or "read" not in old:
                 rd = _read(b)

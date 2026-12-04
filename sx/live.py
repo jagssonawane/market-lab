@@ -16,6 +16,7 @@ from datetime import datetime, timezone
 import numpy as np
 import pandas as pd
 
+from . import archive as A
 from . import market as M
 from . import universe as U
 
@@ -23,11 +24,31 @@ SPARK = "https://query2.finance.yahoo.com/v7/finance/spark?symbols={}&range=1d&i
 DAYS = M.DATA / "days"
 DAYS.mkdir(exist_ok=True)
 S = {"indices": {}, "stocks": {}, "members": {}, "spark": {}, "focus": [], "focus_until": 0, "day": {"snaps": []},
-     "time": None, "errors": 0, "slow_until": 0}
+     "time": None, "errors": 0, "slow_until": 0, "nse_off": 0}
 LOCK = threading.Lock()
 
 
+def nse_ok():
+    """False for ten minutes after NSE refused us (403): the archive files answer instead, no point asking again."""
+    return time.time() >= S["nse_off"]
+
+
 def all_indices():
+    if not nse_ok():
+        return A.indices()
+    try:
+        return nse_indices()
+    except Exception as e:
+        S["nse_off"] = time.time() + 600
+        log_nse(e)
+        return A.indices()
+
+
+def log_nse(e):
+    print(f"live: NSE refused ({e}); using NSE's end-of-day files plus Yahoo prices", flush=True)
+
+
+def nse_indices():
     d = M.get_json("https://www.nseindia.com/api/allIndices")
     out = {}
     for r in d["data"]:
@@ -41,6 +62,17 @@ def all_indices():
 
 
 def watch(index):
+    if not nse_ok():
+        return A.watch(index)
+    try:
+        return nse_watch(index)
+    except Exception as e:
+        S["nse_off"] = time.time() + 600
+        log_nse(e)
+        return A.watch(index)
+
+
+def nse_watch(index):
     q = urllib.parse.quote(index)
     d = M.get_json(f"https://www.nseindia.com/api/NextApi/apiClient/marketWatchApi?functionName=getIndicesData&symbol={q}")["data"]["data"]
     return {r["symbol"]: {"sym": r["symbol"], "ltp": r.get("lastPrice"), "pct": r.get("pChange"), "prev": r.get("previousClose"),
@@ -117,7 +149,7 @@ def record():
 
 
 def run(log=print):
-    last = {"idx": 0, "watch": 0, "members": 0, "fast": 0, "day": None}
+    last = {"idx": 0, "watch": 0, "members": 0, "fast": 0, "all": 0, "day": None}
     while True:
         try:
             today = M.now_ist().date()
@@ -145,7 +177,7 @@ def run(log=print):
                     try:
                         mem[sec["index"]] = watch(sec["index"])
                     except Exception:
-                        break                      # NSE is refusing: no point asking for every sector
+                        pass                       # no member list for this index: the stock classification covers it
                     time.sleep(0.3)
                 S["members"] = mem or S["members"]
                 last["members"] = time.time()
@@ -153,6 +185,9 @@ def run(log=print):
                 ys = list(dict.fromkeys(U.YAHOO.values()))
                 if time.time() < S["focus_until"]:
                     ys += [s + ".NS" for s in S["focus"]]
+                if not nse_ok() and time.time() - last["all"] > 60:      # NSE's prices are a day old: take them all from Yahoo
+                    ys += [s + ".NS" for s in U.U["list"]]
+                    last["all"] = time.time()
                 got = spark(ys)
                 with LOCK:
                     S["spark"].update(got)

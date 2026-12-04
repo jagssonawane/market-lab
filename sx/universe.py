@@ -84,7 +84,12 @@ def build_classification(log=print):
     for i, s in enumerate(todo):
         try:
             cls[s] = quote(s)
-        except Exception:
+        except Exception as e:
+            if "403" in str(e):          # NSE's quote API refuses scripts: use the Nifty 500 list's own sector, retry in an hour
+                for t in todo:
+                    n = U["list"][t]
+                    cls[t] = {"sector": n["industry"], "industry": n["industry"], "name": n["name"], "fetched": time.time() - 7 * 86400 + 3600}
+                break
             time.sleep(2)
             continue
         if i % 25 == 0:

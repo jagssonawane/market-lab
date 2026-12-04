@@ -177,7 +177,7 @@ def horizon(rng):
     secs = []
     for sec in U.SECTORS:
         mem = sec_members(sec)
-        size = sum((L.S["stocks"].get(s) or {}).get("ffmc", 0) for s in mem)
+        size = sum((L.S["stocks"].get(s) or {}).get("ffmc") or (U.stats(s).get("vol60") or 0) * (U.stats(s).get("last_close") or 0) for s in mem)
         ix = L.index_value(sec["index"])
         v = vals.get(sec["name"])
         trail = None
@@ -222,7 +222,7 @@ def stock_row(s, c=None):
     ltp = p.get("ltp")
     vr = (p.get("volume") or 0) / st["vol60"] if st.get("vol60") else None
     return {"sym": s, "name": (c.get("name") or p.get("name") or s), "group": c.get("industry") or "Other", "basic": c.get("basic"),
-            "ltp": r2(ltp), "pct": r2(p.get("pct")), "mcap": c.get("mcap") or p.get("ffmc") or 0, "live": bool(p.get("live")),
+            "ltp": r2(ltp), "pct": r2(p.get("pct")), "mcap": c.get("mcap") or p.get("ffmc") or (st.get("vol60") or 0) * (st.get("last_close") or 0),   # no NSE market value: size by normal traded value "live": bool(p.get("live")),
             "w1": r2(st.get("w1")), "m1": r2(st.get("m1")), "m3": r2(st.get("m3")),
             "above50": (ltp > st["dma50"]) if ltp and st.get("dma50") else None, "near_high": bool(ltp and st.get("high52") and ltp >= st["high52"] * .95),
             "vol_ratio": r2(vr), "high52": r2(c.get("high52") or st.get("high52")), "dma50": r2(st.get("dma50"))}

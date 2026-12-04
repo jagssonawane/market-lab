@@ -401,7 +401,10 @@ class Handler(SimpleHTTPRequestHandler):
                 sym = q.get("sym", "").upper()
                 if not sym or sym in {"NIFTY", "BANKNIFTY", "SENSEX", "FINNIFTY", "MIDCPNIFTY"}:
                     return self.send_json({"error": "indices have no company report"})
-                return self.send_json(RS.report(sym, fresh=q.get("fresh") == "1"))
+                try:
+                    return self.send_json(RS.report(sym, fresh=q.get("fresh") == "1"))
+                except Exception as e:           # NSE's site blocks scripts (403); say so instead of a crash
+                    return self.send_json({"error": f"Company report unavailable: NSE data could not be fetched ({e})"})
             # Strategy Lab
             if u.path == "/api/lab/trades":
                 sym = q.get("sym", "NIFTY").upper()

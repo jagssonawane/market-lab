@@ -126,19 +126,26 @@ def run(log=print):
                 S["day"] = json.loads(p.read_text()) if p.exists() else {"snaps": []}
                 last["day"] = today
             live = M.is_open()
+            # NSE's site blocks scripts (HTTP 403): a failed NSE step must not stop the Yahoo prices below
             if time.time() - last["idx"] >= (15 if live else 300):
-                S["indices"] = all_indices() or S["indices"]
                 last["idx"] = time.time()
+                try:
+                    S["indices"] = all_indices() or S["indices"]
+                except Exception as e:
+                    log(f"live: NSE indices unavailable ({e})")
             if time.time() - last["watch"] >= (15 if live else 300):
-                S["stocks"] = watch("NIFTY 500") or S["stocks"]
                 last["watch"] = time.time()
+                try:
+                    S["stocks"] = watch("NIFTY 500") or S["stocks"]
+                except Exception as e:
+                    log(f"live: NSE stock list unavailable ({e})")
             if time.time() - last["members"] >= 3600:
                 mem = {}
                 for sec in U.SECTORS:
                     try:
                         mem[sec["index"]] = watch(sec["index"])
                     except Exception:
-                        pass
+                        break                      # NSE is refusing: no point asking for every sector
                     time.sleep(0.3)
                 S["members"] = mem or S["members"]
                 last["members"] = time.time()

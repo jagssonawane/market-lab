@@ -60,12 +60,39 @@ GOT, LOCK = {}, threading.Lock()
 
 
 def fno_list():
+    try:
+        return nse_fno_list()
+    except Exception as e:                      # NSE's site blocks scripts (403): fall back to NSE's F&O lot-size file
+        log_warn(f"NSE F&O list unavailable ({e}); using the F&O lot-size file, prices come from Yahoo")
+        return lots_fno_list()
+
+
+def log_warn(msg):
+    print(f"feed: {msg}", flush=True)
+
+
+def nse_fno_list():
     q = urllib.parse.quote("SECURITIES IN F&O")
     rows = M.get_json(f"https://www.nseindia.com/api/NextApi/apiClient/marketWatchApi?functionName=getIndicesData&symbol={q}")["data"]["data"]
     return {r["symbol"]: {"name": (r.get("companyName") or r["symbol"]).title(), "open": r.get("open"), "high": r.get("dayHigh"),
                           "low": r.get("dayLow"), "prev": r.get("previousClose"), "ltp": r.get("lastPrice"),
                           "value_cr": round((r.get("totalTradedValue") or 0) / 1e7, 1), "ffmc": r.get("ffmc") or 0}
             for r in rows if r.get("series") == "EQ"}
+
+
+def lots_fno_list():
+    """Stock futures list from NSE's lot-size file (a static download that is not blocked): names only, no prices."""
+    rows = csv.reader(io.StringIO(M.get("https://nsearchives.nseindia.com/content/fo/fo_mktlots.csv").decode()))
+    out, stocks = {}, False
+    for r in rows:
+        if len(r) < 2:
+            continue
+        name, sym = r[0].strip(), r[1].strip()
+        if name.startswith("Derivatives on Individual"):
+            stocks = True
+        elif stocks and sym:
+            out[sym] = {"name": name.title(), "open": None, "high": None, "low": None, "prev": None, "ltp": None, "value_cr": 0, "ffmc": 0}
+    return out
 
 
 def industries():

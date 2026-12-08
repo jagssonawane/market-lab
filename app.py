@@ -4,6 +4,7 @@ Run ./run.sh, then open http://localhost:8810.
 
 Two data engines run side by side: sm/ (the Smart Money tape) and sx/ (the Sector Map)."""
 import json
+import os
 import threading
 import time
 import urllib.parse
@@ -480,4 +481,4 @@ def boot():
 if __name__ == "__main__":
     boot()
     print(f"Market LAB: http://localhost:{PORT}", flush=True)
-    ThreadingHTTPServer(("127.0.0.1", PORT), Handler).serve_forever()
+    ThreadingHTTPServer((os.environ.get("HOST", "127.0.0.1"), PORT), Handler).serve_forever()

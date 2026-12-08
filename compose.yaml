@@ -1,0 +1,10 @@
+services:
+  market-lab:
+    build: .
+    image: market-lab:local
+    container_name: market-lab
+    ports:
+      - "127.0.0.1:8810:8810"
+    volumes:
+      - ./data:/app/data
+    restart: unless-stopped

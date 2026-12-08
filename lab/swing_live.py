@@ -26,13 +26,17 @@ EXIT_NAMES = {"trail3": "3-ATR trailing stop", "ema20": "close under 20 EMA", "r
               "time5": "5 days", "time10": "10 days", "mr5": "close above 5 SMA"}
 
 
-def _load(sym):
+def _refresh(sym):
     p = B.path(sym, "1d")
     if not p.exists() or time.time() - p.stat().st_mtime > 18 * 3600:
         try:
             B.save(sym, "1d", B.download(sym, "1d"))
         except Exception:
             pass
+
+
+def _load(sym):
+    _refresh(sym)
     d = B.load(sym, "1d")
     if d is None:
         return None
@@ -114,6 +118,7 @@ def trades_for(sym, strat=None, exit_mode=None, nifty=None):
 
 def scan(log=print):
     """Tomorrow's buy list and the open positions of the candidate, over the whole universe."""
+    _refresh("NIFTY")       # stocks are refreshed daily: a stale Nifty leaves today's market filter and relative strength empty
     nifty = S.nifty_table()
     sig, opn, forming, recent = [], [], [], []
     cut = time.time() - 15 * 86400
